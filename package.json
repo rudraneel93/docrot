@@ -11,7 +11,7 @@
   "homepage": "https://github.com/rudraneel93/docrot#readme",
   "engines": { "node": ">=20" },
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test test/*.test.js",
     "lint:docs": "node bin/docrot.js"
   },
   "keywords": ["documentation", "docs", "readme", "lint", "ci", "doctest", "markdown", "drift", "github-action"],
