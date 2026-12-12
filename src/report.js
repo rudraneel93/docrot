@@ -22,9 +22,10 @@ export function formatPretty(result) {
     out.push('');
   }
   const { errors, warnings } = result.counts;
-  const summary = `${result.stats.files} doc file(s), ${result.stats.blocks} code block(s), ${result.stats.links} link(s) checked`;
+  const n = (k, word) => `${k} ${word}${k === 1 ? '' : 's'}`;
+  const summary = `${n(result.stats.files, 'doc file')}, ${n(result.stats.blocks, 'code block')}, ${n(result.stats.links, 'link')} checked`;
   if (!errors && !warnings) out.push(green('✓ ') + summary + green(' — docs match the code'));
-  else out.push(`${errors ? red(`✗ ${errors} error(s)`) : green('✓ 0 errors')}, ${yellow(`${warnings} warning(s)`)} — ${summary}`);
+  else out.push(`${errors ? red(`✗ ${n(errors, 'error')}`) : green('✓ 0 errors')}, ${yellow(n(warnings, 'warning'))} — ${summary}`);
   return out.join('\n');
 }
 

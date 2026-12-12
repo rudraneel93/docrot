@@ -68,13 +68,14 @@ export async function check(options = {}) {
 
   const workspace = new Workspace(project);
   const ctx = { project, docs, report, parseDoc, workspace, config };
+  const stage = (name) => options.onStage?.(name);
   try {
-    if (config.checks.links) checkLinks(ctx);
-    if (config.checks.versions) checkVersions(ctx);
-    if (config.checks.js) await checkJsApi(ctx);
-    if (config.checks.python) await checkPyApi(ctx);
-    if (config.checks.cli) await checkCli(ctx);
-    if (config.checks.run) await checkRun(ctx);
+    if (config.checks.links) { stage('links'); checkLinks(ctx); }
+    if (config.checks.versions) { stage('versions'); checkVersions(ctx); }
+    if (config.checks.js) { stage('js'); await checkJsApi(ctx); }
+    if (config.checks.python) { stage('python'); await checkPyApi(ctx); }
+    if (config.checks.cli) { stage('cli'); await checkCli(ctx); }
+    if (config.checks.run) { stage('run'); await checkRun(ctx); }
   } finally {
     workspace.dispose();
   }

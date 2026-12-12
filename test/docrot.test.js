@@ -148,3 +148,13 @@ test('init writes config, workflow and gitignore entry', () => {
   assert.ok(fs.readFileSync(path.join(dir, '.gitignore'), 'utf8').includes('.docrot-tmp/'));
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('wordmark: six rows, DOC intact, ROT decays deterministically', async () => {
+  const { wordmark, renderWordmark } = await import('../src/banner.js');
+  const a = wordmark();
+  assert.equal(a.length, 6);
+  const plain = renderWordmark({ color: false });
+  assert.ok(plain.every((l) => l.startsWith(['██████╗  ██████╗  ██████╗', '██╔══██╗██╔═══██╗██╔════╝', '██║  ██║██║   ██║██║', '██║  ██║██║   ██║██║', '██████╔╝╚██████╔╝╚██████╗', '╚═════╝  ╚═════╝  ╚═════╝'][plain.indexOf(l)])));
+  assert.ok(plain.join('').match(/[░▒▓]/g).length > 5);
+  assert.deepEqual(renderWordmark({ color: false }), plain);
+});

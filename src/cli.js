@@ -3,6 +3,7 @@ import path from 'node:path';
 import { check } from './index.js';
 import { formatPretty, formatGithub, writeStepSummary } from './report.js';
 import { licenseGate, PRO_URL } from './license.js';
+import { printBanner, spinner } from './banner.js';
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -24,6 +25,7 @@ Options:
   --no-exec                   never execute repository code (static checks only;
                               use for pull requests from forks)
   --no-fail                   always exit 0
+  --no-banner                 skip the startup banner
   --version, --help
 
 Rules:
@@ -37,6 +39,7 @@ export async function main(argv) {
   let format = process.env.GITHUB_ACTIONS === 'true' ? 'github' : 'pretty';
   let fail = true;
   let cmd = 'check';
+  let banner = !process.env.DOCROT_NO_BANNER;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => { const v = a.includes('=') ? a.split('=').slice(1).join('=') : argv[++i]; if (v === undefined) throw usage(`${a} needs a value`); return v; };
@@ -51,6 +54,7 @@ export async function main(argv) {
     else if (flag === '--rule') { const [k, v] = val().split('='); opts.rules[k] = v; }
     else if (a === '--no-fail') fail = false;
     else if (a === '--no-exec') opts.noExec = true;
+    else if (a === '--no-banner') banner = false;
     else if (a.startsWith('-')) throw usage(`unknown option ${a}`);
     else if (i === 0 && (a === 'check' || a === 'init')) cmd = a;
     else opts.paths.push(a);
@@ -58,7 +62,16 @@ export async function main(argv) {
   if (cmd === 'init') return init(path.resolve(opts.cwd || process.cwd()));
 
   const gate = licenseGate();
-  const result = await check(opts);
+  const interactive = banner && format === 'pretty' && process.stdout.isTTY && !process.env.CI && !process.env.NO_COLOR && process.env.TERM !== 'dumb';
+  let spin = null;
+  if (interactive) {
+    await printBanner(VERSION);
+    spin = spinner();
+    opts.onStage = (s) => spin.stage(s);
+    spin.stage('scan');
+  }
+  let result;
+  try { result = await check(opts); } finally { spin?.stop(); }
 
   if (format === 'json') console.log(JSON.stringify(result, null, 2));
   else if (format === 'github') {

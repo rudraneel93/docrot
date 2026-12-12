@@ -1,6 +1,6 @@
 // Version pins in docs (install commands, CDN URLs, dependency snippets) that
 // lag behind the package's current major version.
-import { escapeRe } from '../util.js';
+import { escapeRe } from '../text.js';
 
 function parse(v) {
   const m = String(v).match(/(\d+)(?:\.(\d+))?(?:\.(\d+))?/);

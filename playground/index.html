@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>docrot playground: watch docs drift in real time</title>
+<meta name="description" content="Edit a README and the code it describes. docrot flags every claim that stops being true, live.">
+<style>
+  :root {
+    --bg: #101214; --panel: #15181b; --panel2: #1a1e22; --border: #2a2e33; --text: #d4d4d4; --dim: #6e7681;
+    --red: #e06c75; --red-bg: rgba(224,108,117,.08); --yellow: #d7af5f; --yellow-bg: rgba(215,175,95,.08);
+    --green: #98c379; --green-bg: rgba(152,195,121,.08); --blue: #8fa1b3; --rust: #d7875f;
+    --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    --lh: 20px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--mono); font-size: 13px; }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  header { display: flex; align-items: center; gap: 18px; padding: 18px 24px 8px; flex-wrap: wrap; }
+  .logo { margin: 0; font: 8.5px/9px var(--mono); color: var(--text); letter-spacing: 0; }
+  .logo .r1 { color: #d7af87; } .logo .r2 { color: #d7875f; } .logo .r3 { color: #af5f00; }
+  .logo-wrap { display: flex; flex-direction: column; gap: 6px; }
+  .tag { color: var(--dim); font-size: 12.5px; }
+  .spacer { flex: 1; }
+  .btn { font: 12.5px var(--mono); color: var(--text); background: none; border: 1px solid var(--border); border-radius: 3px; padding: 7px 12px; cursor: pointer; }
+  .btn:hover { border-color: var(--dim); }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary { color: var(--rust); border-color: var(--rust); }
+  .btn.primary:hover { background: rgba(215,135,95,.08); }
+
+  .status { margin: 6px 24px 14px; display: flex; align-items: center; gap: 16px; padding: 10px 14px; border-radius: 3px; border: 1px solid var(--border); border-left: 3px solid var(--dim); background: var(--panel); flex-wrap: wrap; }
+  .status.bad { border-left-color: var(--red); }
+  .status.good { border-left-color: var(--green); }
+  .status.flash { animation: flash .6s steps(3); }
+  @keyframes flash { 0%, 66% { background: var(--green-bg); } }
+  .headline { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 10px; min-width: 300px; }
+  .dot { color: var(--dim); width: 1ch; }
+  .status.bad .headline { color: var(--red); }
+  .status.good .headline { color: var(--green); }
+  .meters { display: flex; gap: 14px; flex-wrap: wrap; }
+  .meter { font: 12px var(--mono); color: var(--dim); display: flex; align-items: center; gap: 6px; }
+  .meter b { color: var(--text); font-weight: 600; min-width: 1ch; display: inline-block; }
+  .meter.hit b { color: var(--red); }
+  .stats { color: var(--dim); font-size: 12px; margin-left: auto; font-family: var(--mono); }
+
+  main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .95fr); gap: 14px; padding: 0 24px 24px; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 3px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .card h2 { margin: 0; font-size: 12px; letter-spacing: .6px; text-transform: uppercase; color: var(--dim); padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
+  .card h2 .hint { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: auto; }
+  .tabs { display: flex; gap: 2px; padding: 8px 8px 0; border-bottom: 1px solid var(--border); }
+  .tab { font: 12px var(--mono); color: var(--dim); background: none; border: 1px solid transparent; border-bottom: none; padding: 7px 12px; border-radius: 3px 3px 0 0; cursor: pointer; }
+  .tab.on { color: var(--text); background: var(--bg); border-color: var(--border); }
+  .tab.pulse { animation: tabpulse 1.2s ease-out; }
+  @keyframes tabpulse { 0%, 40% { color: var(--rust); box-shadow: inset 0 -2px 0 var(--rust); } }
+
+  .editor { position: relative; flex: 1; display: flex; background: var(--bg); min-height: 560px; }
+  .gutter { width: 48px; padding: 12px 0; text-align: right; font: 12px/var(--lh) var(--mono); color: #484f58; user-select: none; overflow: hidden; flex: none; border-right: 1px solid #21262d; }
+  .gutter div { padding-right: 10px; height: var(--lh); position: relative; }
+  .gutter div.e { color: var(--red); }
+  .gutter div.w { color: var(--yellow); }
+  .gutter div.e::before, .gutter div.w::before { content: ''; position: absolute; left: 8px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .area { position: relative; flex: 1; overflow: hidden; }
+  .back, textarea { position: absolute; inset: 0; margin: 0; padding: 12px 14px; font: 13px/var(--lh) var(--mono); white-space: pre; tab-size: 2; overflow: auto; }
+  .back { color: transparent; pointer-events: none; overflow: hidden; }
+  .back div { height: var(--lh); }
+  .back div.e { background: var(--red-bg); box-shadow: inset 3px 0 0 var(--red); }
+  .back div.w { background: var(--yellow-bg); box-shadow: inset 3px 0 0 var(--yellow); }
+  .back div.focus { animation: focusline 1.4s ease-out; }
+  @keyframes focusline { 0% { background: rgba(121,192,255,.35); } }
+  textarea { background: transparent; color: var(--text); border: 0; outline: none; resize: none; caret-color: var(--rust); }
+  textarea::selection { background: rgba(121,192,255,.3); }
+  textarea.flash { animation: edflash 1.2s ease-out; }
+  @keyframes edflash { 0%, 30% { background: rgba(255,138,76,.12); } }
+
+  .findings { overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 560px; }
+  .finding { border-left: 2px solid var(--red); padding: 6px 10px; cursor: pointer; animation: slidein .2s steps(2) both; }
+  .finding:hover { background: var(--panel2); }
+  .finding.warning { border-left-color: var(--yellow); }
+  @keyframes slidein { from { opacity: 0; } }
+  .finding .top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .ln { font: 12px var(--mono); color: var(--dim); }
+  .rule { font: 12px var(--mono); color: var(--red); }
+  .rule::before { content: '['; color: var(--dim); } .rule::after { content: ']'; color: var(--dim); }
+  .warning .rule { color: var(--yellow); }
+  .msg { font: 12.5px/1.5 var(--mono); word-break: break-word; }
+  .diff { margin-top: 6px; font: 12px/1.5 var(--mono); }
+  .diff div { padding: 2px 8px; white-space: pre-wrap; }
+  .diff .m { background: var(--red-bg); color: var(--red); }
+  .diff .p { background: var(--green-bg); color: var(--green); }
+  .empty { margin: auto; text-align: center; color: var(--dim); padding: 30px; animation: slidein .4s ease-out both; }
+  .empty .big { font: 12px/1.2 var(--mono); color: var(--green); white-space: pre; margin-bottom: 8px; }
+  .empty b { color: var(--green); display: block; font-size: 16px; margin: 6px 0; }
+
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); opacity: 0; background: var(--panel2); border: 1px solid var(--border); border-left: 2px solid var(--rust); color: var(--text); padding: 8px 14px; border-radius: 3px; font-size: 12.5px; pointer-events: none; z-index: 5; }
+  .toast.show { opacity: 1; }
+  footer { color: var(--dim); font-size: 13px; padding: 0 24px 30px; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  code.inline { font: 12.5px var(--mono); border: 1px solid var(--border); padding: 3px 8px; border-radius: 3px; color: var(--text); cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo-wrap"><pre class="logo" id="logo" aria-label="docrot"></pre>
+  <span class="tag">playground: edit the docs or the code, drift is caught as you type</span></div>
+  <span class="spacer"></span>
+  <button class="btn" id="healthy">load healthy repo</button>
+  <button class="btn" id="drifted">load drifted repo</button>
+  <button class="btn primary" id="break">break something</button>
+</header>
+
+<section class="status busy" id="status">
+  <div class="headline"><span class="dot" id="dot">░</span><span id="headline">checking…</span></div>
+  <div class="meters" id="meters"></div>
+  <div class="stats" id="stats"></div>
+</section>
+
+<main>
+  <section class="card">
+    <h2>README.md <span class="hint">the docs</span></h2>
+    <div class="editor">
+      <div class="gutter" id="gutter"></div>
+      <div class="area"><div class="back" id="back"></div><textarea id="readme" spellcheck="false" aria-label="README.md"></textarea></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="tabs" role="tablist">
+      <button class="tab on" data-tab="indexJs">index.js</button>
+      <button class="tab" data-tab="packageJson">package.json</button>
+      <button class="tab" data-tab="help">acme --help</button>
+    </div>
+    <div class="editor"><div class="area"><textarea id="code" spellcheck="false" aria-label="code"></textarea></div></div>
+  </section>
+
+  <section class="card">
+    <h2>findings <span class="hint">click one to jump to the line</span></h2>
+    <div class="findings" id="findings"></div>
+  </section>
+</main>
+
+<footer>
+  <span>Runs entirely in your browser using docrot's own parser. On a real repo:</span>
+  <code class="inline" id="copy" title="Copy">npx docrot</code>
+  <a href="https://github.com/rudraneel93/docrot">GitHub →</a>
+</footer>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { analyze } from './engine.js';
+import { wordmark } from '../src/banner.js';
+document.getElementById('logo').innerHTML = wordmark().map((row) => row.map(({ ch, rot }) => rot ? `<span class="r${rot}">${ch}</span>` : ch).join('')).join('\n');
+
+const HEALTHY = {
+  readme: `# acme-lib
+
+Tiny maths and HTTP helpers.
+
+## Install
+
+\`\`\`sh
+npm install acme-lib@3.1.0
+npm run build
+acme --verbose --out dist
+\`\`\`
+
+Jump to [Usage](#usage) or the [API](#api).
+
+## Usage
+
+\`\`\`js
+import { add, Client } from 'acme-lib';
+
+const client = Client.create({ baseUrl: 'https://api.example.com' });
+\`\`\`
+
+Adding numbers prints the sum:
+
+\`\`\`js
+import { add } from 'acme-lib';
+console.log(add(2, 3));
+console.log({ ok: true, version: '3.1.0' });
+\`\`\`
+
+\`\`\`output
+5
+{ ok: true, version: '3.1.0' }
+\`\`\`
+
+## API
+
+See [index.js](index.js) for every export.
+`,
+  indexJs: `export function add(a, b) {
+  return a + b;
+}
+
+export class Client {
+  static create(options) {
+    return new Client(options);
+  }
+  get(path) {
+    return fetch(path);
+  }
+}
+
+export const version = '3.1.0';
+`,
+  packageJson: `{
+  "name": "acme-lib",
+  "version": "3.1.0",
+  "bin": { "acme": "cli.js" },
+  "scripts": {
+    "build": "tsc",
+    "test": "node --test"
+  }
+}
+`,
+  help: `Usage: acme [options] <command>
+
+Options:
+  --verbose      print more output
+  --out <dir>    output directory
+  -h, --help     show help
+
+Commands:
+  build          compile the project
+`,
+};
+
+const DRIFTED = {
+  ...HEALTHY,
+  readme: HEALTHY.readme
+    .replace('acme-lib@3.1.0', 'acme-lib@2.4.0')
+    .replace('npm run build', 'npm run build\nnpm run deploy')
+    .replace('acme --verbose --out dist', 'acme --verbose --colour --out dist')
+    .replace('[API](#api)', '[API](#api-reference)')
+    .replace("import { add, Client } from 'acme-lib';", "import { add, subtract, Client } from 'acme-lib';")
+    .replace("const client = Client.create({ baseUrl: 'https://api.example.com' });", "const client = Client.create({ baseUrl: 'https://api.example.com' });\nClient.connect();")
+    .replace('```output\n5\n', '```output\n6\n')
+    .replace('[index.js](index.js)', '[index.js](src/index.js)'),
+};
+
+const MUTATIONS = [
+  { file: 'indexJs', label: 'renamed add() to sum() in index.js', apply: (s) => s.indexJs.includes('function add(') && (s.indexJs = s.indexJs.replace('function add(', 'function sum(')) },
+  { file: 'indexJs', label: 'introduced an off-by-one in add()', apply: (s) => s.indexJs.includes('return a + b;') && (s.indexJs = s.indexJs.replace('return a + b;', 'return a + b + 1;')) },
+  { file: 'indexJs', label: 'renamed Client.create() to Client.make()', apply: (s) => s.indexJs.includes('static create(') && (s.indexJs = s.indexJs.replace('static create(', 'static make(')) },
+  { file: 'packageJson', label: 'removed the "build" script', apply: (s) => s.packageJson.includes('"build"') && (s.packageJson = s.packageJson.replace(/\s*"build": "tsc",/, '')) },
+  { file: 'packageJson', label: 'released a new major version (4.0.0)', apply: (s) => s.packageJson.includes('"3.1.0"') && (s.packageJson = s.packageJson.replace('"version": "3.1.0"', '"version": "4.0.0"')) },
+  { file: 'help', label: 'dropped the --verbose flag from the CLI', apply: (s) => s.help.includes('--verbose') && (s.help = s.help.replace(/  --verbose.*\n/, '')) },
+  { file: 'readme', label: 'renamed the "Usage" heading', apply: (s) => s.readme.includes('## Usage') && (s.readme = s.readme.replace('## Usage', '## Getting started')) },
+];
+
+const state = { ...HEALTHY };
+let tab = 'indexJs';
+let token = 0;
+let lastErrors = null;
+let current = [];
+const $ = (id) => document.getElementById(id);
+const readme = $('readme'), code = $('code');
+
+function setAll(next) {
+  Object.assign(state, next);
+  readme.value = state.readme;
+  code.value = state[tab];
+  schedule(0);
+}
+
+function showTab(name, pulse = false) {
+  tab = name;
+  code.value = state[name];
+  document.querySelectorAll('.tab').forEach((t) => {
+    t.classList.toggle('on', t.dataset.tab === name);
+    if (pulse && t.dataset.tab === name) { t.classList.remove('pulse'); void t.offsetWidth; t.classList.add('pulse'); }
+  });
+}
+
+document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
+readme.addEventListener('input', () => { state.readme = readme.value; schedule(); });
+code.addEventListener('input', () => { state[tab] = code.value; schedule(); });
+readme.addEventListener('scroll', syncScroll);
+$('healthy').onclick = () => { setAll({ ...HEALTHY }); toast('Loaded a healthy repo: docs and code agree'); };
+$('drifted').onclick = () => { setAll({ ...DRIFTED }); toast('Loaded a repo whose docs drifted from its code'); };
+$('break').onclick = () => {
+  const options = MUTATIONS.filter((m) => m.apply({ ...state }));
+  if (!options.length) { toast('nothing left to break; load the healthy repo'); return; }
+  const m = options[Math.floor(Math.random() * options.length)];
+  const s = { ...state };
+  m.apply(s);
+  Object.assign(state, s);
+  readme.value = state.readme;
+  if (m.file === 'readme') { flash(readme); } else { showTab(m.file, true); flash(code); }
+  toast('broke it: ' + m.label);
+  schedule(0);
+};
+$('copy').onclick = () => { navigator.clipboard?.writeText('npx docrot'); toast('Copied: npx docrot'); };
+
+function flash(el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+let toastTimer;
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+let timer;
+function schedule(delay = 220) {
+  $('status').classList.add('busy');
+  clearTimeout(timer);
+  timer = setTimeout(runCheck, delay);
+  paintLines();
+}
+
+async function runCheck() {
+  const my = ++token;
+  const result = await analyze(state);
+  if (my !== token) return;
+  current = result.findings;
+  render(result);
+}
+
+function paintLines() {
+  const lines = state.readme.split('\n');
+  const marks = new Map();
+  for (const f of current) if (!f.file) marks.set(f.line, marks.get(f.line) === 'e' || f.severity === 'error' ? 'e' : 'w');
+  $('gutter').innerHTML = lines.map((_, i) => `<div class="${marks.get(i + 1) || ''}">${i + 1}</div>`).join('');
+  $('back').innerHTML = lines.map((_, i) => `<div class="${marks.get(i + 1) || ''}" data-l="${i + 1}"></div>`).join('');
+  syncScroll();
+}
+
+function syncScroll() {
+  $('back').scrollTop = readme.scrollTop;
+  $('gutter').scrollTop = readme.scrollTop;
+}
+
+const RULES = ['missing-export', 'missing-member', 'unknown-flag', 'unknown-script', 'broken-anchor', 'broken-link', 'output-mismatch', 'stale-version'];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+function render({ findings, stats }) {
+  const errors = findings.filter((f) => f.severity === 'error').length;
+  const warnings = findings.length - errors;
+  const status = $('status');
+  status.classList.remove('busy', 'good', 'bad');
+  status.classList.add(errors ? 'bad' : 'good');
+  if (!errors && lastErrors) { status.classList.remove('flash'); void status.offsetWidth; status.classList.add('flash'); }
+  lastErrors = errors;
+  $('headline').textContent = errors
+    ? `✗ ${errors} error${errors === 1 ? '' : 's'}${warnings ? `, ${warnings} warning${warnings === 1 ? '' : 's'}` : ''} · exit 1`
+    : warnings ? `✓ 0 errors, ${warnings} warning${warnings === 1 ? '' : 's'} · exit 0` : '✓ docs match the code · exit 0';
+  $('dot').textContent = errors ? '█' : '░';
+  const counts = Object.fromEntries(RULES.map((r) => [r, findings.filter((f) => f.rule === r).length]));
+  $('meters').innerHTML = RULES.map((r) => `<span class="meter ${counts[r] ? 'hit' : ''}"><b>${counts[r]}</b>${r}</span>`).join('');
+  $('stats').textContent = `${stats.blocks} code blocks · ${stats.links} links · ${stats.exports} exports`;
+
+  const box = $('findings');
+  if (!findings.length) {
+    box.innerHTML = `<div class="empty"><div class="big">exit 0</div><b>docs match the code</b>press “break something”, or edit either side</div>`;
+  } else {
+    box.innerHTML = findings.map((f, i) => `
+      <div class="finding ${f.severity}" data-line="${f.file ? '' : f.line}" style="animation-delay:${Math.min(i * 40, 400)}ms">
+        <div class="top"><span class="ln">${esc(f.file || 'README.md')}:${f.line}</span><span class="rule">${esc(f.rule)}</span></div>
+        <div class="msg">${esc(f.message)}</div>
+        ${f.detail ? `<div class="diff"><div class="m">- ${esc(f.detail.documented).replace(/\n/g, '\n  ')}</div><div class="p">+ ${esc(f.detail.actual).replace(/\n/g, '\n  ')}</div></div>` : ''}
+      </div>`).join('');
+    box.querySelectorAll('.finding').forEach((el) => el.addEventListener('click', () => el.dataset.line && jump(Number(el.dataset.line))));
+  }
+  paintLines();
+}
+
+function jump(line) {
+  const lines = state.readme.split('\n');
+  const start = lines.slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0);
+  readme.focus();
+  readme.setSelectionRange(start, start + lines[line - 1].length);
+  const lh = 20;
+  readme.scrollTop = Math.max(0, (line - 1) * lh - readme.clientHeight / 2 + 12);
+  syncScroll();
+  const row = $('back').querySelector(`[data-l="${line}"]`);
+  if (row) { row.classList.remove('focus'); void row.offsetWidth; row.classList.add('focus'); }
+}
+
+const params = new URLSearchParams(location.search);
+setAll(params.get('start') === 'healthy' ? { ...HEALTHY } : { ...DRIFTED });
+</script>
+</body>
+</html>
