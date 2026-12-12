@@ -1,0 +1,8 @@
+{
+  "name": "acme-lib",
+  "version": "3.1.0",
+  "type": "module",
+  "exports": { ".": "./index.js", "./utils": "./utils.js" },
+  "bin": { "acme": "cli.js" },
+  "scripts": { "build": "echo build", "test": "echo test" }
+}

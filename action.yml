@@ -1,0 +1,29 @@
+name: docrot
+description: Fail CI when your docs drift from your code (dead imports, removed flags, broken links, wrong example output).
+author: docrot
+branding:
+  icon: book-open
+  color: red
+inputs:
+  license:
+    description: docrot Pro license key. Only needed for private repositories.
+    required: false
+    default: ''
+  args:
+    description: Extra command-line arguments, e.g. "--run all" or "docs/".
+    required: false
+    default: ''
+  working-directory:
+    description: Repository root to check.
+    required: false
+    default: '.'
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        DOCROT_LICENSE: ${{ inputs.license }}
+        DOCROT_REPO_PRIVATE: ${{ github.event.repository.private }}
+        DOCROT_ARGS: ${{ inputs.args }}
+      run: node "$GITHUB_ACTION_PATH/bin/docrot.js" $DOCROT_ARGS

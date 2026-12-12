@@ -1,0 +1,19 @@
+{
+  "name": "docrot",
+  "version": "0.1.0",
+  "description": "Fail CI when your docs drift from your code: dead imports, renamed functions, removed CLI flags, broken links, stale versions, wrong example output.",
+  "type": "module",
+  "bin": { "docrot": "bin/docrot.js" },
+  "main": "src/index.js",
+  "exports": { ".": "./src/index.js", "./package.json": "./package.json" },
+  "files": ["bin", "src", "action.yml", "LICENSE"],
+  "repository": { "type": "git", "url": "git+https://github.com/rudraneel93/docrot.git" },
+  "homepage": "https://github.com/rudraneel93/docrot#readme",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test/",
+    "lint:docs": "node bin/docrot.js"
+  },
+  "keywords": ["documentation", "docs", "readme", "lint", "ci", "doctest", "markdown", "drift", "github-action"],
+  "license": "Elastic-2.0"
+}
