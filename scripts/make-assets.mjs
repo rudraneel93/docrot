@@ -7,6 +7,7 @@ import { formatPretty } from '../src/report.js';
 import { wordmark } from '../src/banner.js';
 
 const OUT = new URL('../assets/', import.meta.url);
+const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 fs.mkdirSync(OUT, { recursive: true });
 
 const C = {
@@ -110,7 +111,7 @@ function terminal() {
   }
   y += 11;
   y += LH * 0.7;
-  body.push(`<text class="${show(t)}" x="${X + 2 * CW}" y="${y}" fill="${C.dim}" xml:space="preserve">docs that drift fail the build · v0.1.0</text>`);
+  body.push(`<text class="${show(t)}" x="${X + 2 * CW}" y="${y}" fill="${C.dim}" xml:space="preserve">docs that drift fail the build · v${VERSION}</text>`);
   y += LH * 1.6;
 
   // 3. spinner stages, all on one line

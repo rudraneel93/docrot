@@ -1,6 +1,6 @@
-name: docrot
+name: docrot docs drift check
 description: Fail CI when your docs drift from your code (dead imports, removed flags, broken links, wrong example output).
-author: docrot
+author: rudraneel93
 branding:
   icon: book-open
   color: red
